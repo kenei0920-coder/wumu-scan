@@ -13,7 +13,7 @@
     #scanner-container { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; position: relative; }
     #reader { width: 100%; max-width: 420px; border-radius: 12px; overflow: hidden; background: #000; box-shadow: 0 0 0 2px rgba(255,255,255,0.2); }
     .hint { margin-top: 16px; font-size: 14px; color: #ddd; text-align: center; line-height: 1.5; }
-    #status { margin-top: 10px; font-size: 15px; font-weight: 700; color: #4caf50; min-height: 22px; }
+    #status { margin-top: 10px; font-size: 15px; font-weight: 700; color: #4caf50; min-height: 22px; text-align: center; }
   </style>
 </head>
 <body>
@@ -31,15 +31,21 @@
 </div>
 
 <script>
+  // ⚠️ 請將下方引號內換成你的 Apps Script 正式網頁應用程式網址（結尾為 /exec）
+  const DEFAULT_WEBAPP_URL = 'https://script.google.com/macros/s/你的部署ID/exec';
+
   const params = new URLSearchParams(window.location.search);
-  const returnUrl = params.get('return') || '';
-  const tab = params.get('tab') || 'inv';
+  const rawReturn = (params.get('return') || '').trim();
+  const returnUrl = rawReturn.startsWith('https://script.google.com/') ? rawReturn : DEFAULT_WEBAPP_URL;
+  const tab = (params.get('tab') || 'inv').trim();
+
   let hasScanned = false;
   let html5QrCode = null;
 
   function goBack() {
-    if (returnUrl) {
-      window.location.href = `${returnUrl}?tab=${encodeURIComponent(tab)}`;
+    if (returnUrl && returnUrl.startsWith('https://') && !returnUrl.includes('你的部署ID')) {
+      const sep = returnUrl.includes('?') ? '&' : '?';
+      window.location.href = `${returnUrl}${sep}tab=${encodeURIComponent(tab)}`;
     } else {
       window.history.back();
     }
@@ -81,11 +87,13 @@
         if (navigator.vibrate) navigator.vibrate(100);
 
         html5QrCode.stop().catch(() => {}).finally(() => {
-          if (returnUrl) {
+          if (returnUrl && returnUrl.startsWith('https://') && !returnUrl.includes('你的部署ID')) {
             const sep = returnUrl.includes('?') ? '&' : '?';
             window.location.href = `${returnUrl}${sep}tab=${encodeURIComponent(tab)}&code=${encodeURIComponent(cleanCode)}`;
           } else {
-            alert('掃描成功：' + cleanCode + '\n（未設定返回網址）');
+            statusEl.style.color = '#ffb74d';
+            statusEl.innerText = `已掃描：${cleanCode}（請先設定正確的 Apps Script /exec 網址）`;
+            hasScanned = false;
           }
         });
       },
@@ -93,7 +101,7 @@
     ).then(() => {
       statusEl.style.color = '#90caf9';
       statusEl.innerText = '📷 對準條碼自動辨識中...';
-    }).catch(err => {
+    }).catch(() => {
       statusEl.style.color = '#ff5252';
       statusEl.innerText = '⚠️ 無法開啟相機，請確認 Safari 已允許相機權限';
     });
