@@ -31,8 +31,8 @@
 </div>
 
 <script>
-  // ⚠️ 請將下方引號內換成你的 Apps Script 正式網頁應用程式網址（結尾為 /exec）
-  const DEFAULT_WEBAPP_URL = 'https://script.google.com/macros/s/你的部署ID/exec';
+  // 已寫入你的五目出入庫管理表（總倉）Apps Script 正式 /exec 網址
+  const DEFAULT_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbw_jiS2m-bN5oyaBfyRLHvl7ropUK8JzfOa_LrIzsKix6MaE4Ywxhbam3v1XAyYjtMb/exec';
 
   const params = new URLSearchParams(window.location.search);
   const rawReturn = (params.get('return') || '').trim();
@@ -43,12 +43,8 @@
   let html5QrCode = null;
 
   function goBack() {
-    if (returnUrl && returnUrl.startsWith('https://') && !returnUrl.includes('你的部署ID')) {
-      const sep = returnUrl.includes('?') ? '&' : '?';
-      window.location.href = `${returnUrl}${sep}tab=${encodeURIComponent(tab)}`;
-    } else {
-      window.history.back();
-    }
+    const sep = returnUrl.includes('?') ? '&' : '?';
+    window.location.href = `${returnUrl}${sep}tab=${encodeURIComponent(tab)}`;
   }
 
   function startScanner() {
@@ -87,14 +83,8 @@
         if (navigator.vibrate) navigator.vibrate(100);
 
         html5QrCode.stop().catch(() => {}).finally(() => {
-          if (returnUrl && returnUrl.startsWith('https://') && !returnUrl.includes('你的部署ID')) {
-            const sep = returnUrl.includes('?') ? '&' : '?';
-            window.location.href = `${returnUrl}${sep}tab=${encodeURIComponent(tab)}&code=${encodeURIComponent(cleanCode)}`;
-          } else {
-            statusEl.style.color = '#ffb74d';
-            statusEl.innerText = `已掃描：${cleanCode}（請先設定正確的 Apps Script /exec 網址）`;
-            hasScanned = false;
-          }
+          const sep = returnUrl.includes('?') ? '&' : '?';
+          window.location.href = `${returnUrl}${sep}tab=${encodeURIComponent(tab)}&code=${encodeURIComponent(cleanCode)}`;
         });
       },
       () => {}
