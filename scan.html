@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>五目 Code 128 即時掃碼</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" type="text/javascript"></script>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif; }
+    body { margin: 0; background: #111; color: #fff; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+    header { padding: 14px 16px; background: #1f1f1f; text-align: center; font-size: 16px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+    .back-btn { background: #333; color: #fff; border: none; padding: 6px 12px; border-radius: 6px; font-size: 14px; text-decoration: none; cursor: pointer; }
+    #scanner-container { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; position: relative; }
+    #reader { width: 100%; max-width: 420px; border-radius: 12px; overflow: hidden; background: #000; box-shadow: 0 0 0 2px rgba(255,255,255,0.2); }
+    .hint { margin-top: 16px; font-size: 14px; color: #ddd; text-align: center; line-height: 1.5; }
+    #status { margin-top: 10px; font-size: 15px; font-weight: 700; color: #4caf50; min-height: 22px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <button class="back-btn" onclick="goBack()">← 返回</button>
+  <span>五目 Code 128 掃碼</span>
+  <span style="width: 56px;"></span>
+</header>
+
+<div id="scanner-container">
+  <div id="reader"></div>
+  <div class="hint">請將橫式條碼（Code 128）對準鏡頭框線內<br>系統將自動辨識並跳回盤點表單</div>
+  <div id="status">啟動相機中...</div>
+</div>
+
+<script>
+  const params = new URLSearchParams(window.location.search);
+  const returnUrl = params.get('return') || '';
+  const tab = params.get('tab') || 'inv';
+  let hasScanned = false;
+  let html5QrCode = null;
+
+  function goBack() {
+    if (returnUrl) {
+      window.location.href = `${returnUrl}?tab=${encodeURIComponent(tab)}`;
+    } else {
+      window.history.back();
+    }
+  }
+
+  function startScanner() {
+    const statusEl = document.getElementById('status');
+    if (!window.Html5Qrcode) {
+      statusEl.style.color = '#ff5252';
+      statusEl.innerText = '掃碼元件載入失敗，請檢查網路';
+      return;
+    }
+
+    html5QrCode = new Html5Qrcode("reader", {
+      formatsToSupport: [
+        Html5QrcodeSupportedFormats.CODE_128,
+        Html5QrcodeSupportedFormats.CODE_39,
+        Html5QrcodeSupportedFormats.EAN_13,
+        Html5QrcodeSupportedFormats.QR_CODE
+      ],
+      experimentalFeatures: { useBarCodeDetectorIfSupported: true }
+    });
+
+    html5QrCode.start(
+      { facingMode: "environment" },
+      {
+        fps: 15,
+        qrbox: { width: 280, height: 110 },
+        aspectRatio: 1.777778
+      },
+      (decodedText) => {
+        if (hasScanned) return;
+        hasScanned = true;
+
+        const cleanCode = String(decodedText || '').trim();
+        statusEl.style.color = '#4caf50';
+        statusEl.innerText = `✅ 已掃描：${cleanCode}，跳轉中...`;
+
+        if (navigator.vibrate) navigator.vibrate(100);
+
+        html5QrCode.stop().catch(() => {}).finally(() => {
+          if (returnUrl) {
+            const sep = returnUrl.includes('?') ? '&' : '?';
+            window.location.href = `${returnUrl}${sep}tab=${encodeURIComponent(tab)}&code=${encodeURIComponent(cleanCode)}`;
+          } else {
+            alert('掃描成功：' + cleanCode + '\n（未設定返回網址）');
+          }
+        });
+      },
+      () => {}
+    ).then(() => {
+      statusEl.style.color = '#90caf9';
+      statusEl.innerText = '📷 對準條碼自動辨識中...';
+    }).catch(err => {
+      statusEl.style.color = '#ff5252';
+      statusEl.innerText = '⚠️ 無法開啟相機，請確認 Safari 已允許相機權限';
+    });
+  }
+
+  window.onload = startScanner;
+</script>
+</body>
+</html>
