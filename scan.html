@@ -3,101 +3,597 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>五目 Code 128 即時掃碼</title>
+  <title>五目出入庫與盤點系統</title>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" type="text/javascript"></script>
   <style>
+    :root {
+      --primary: #1a73e8;
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #202124;
+      --muted: #5f6368;
+      --border: #dadce0;
+      --danger: #d93025;
+      --success: #188038;
+    }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif; }
-    body { margin: 0; background: #111; color: #fff; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
-    header { padding: 14px 16px; background: #1f1f1f; text-align: center; font-size: 16px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
-    .back-btn { background: #333; color: #fff; border: none; padding: 6px 12px; border-radius: 6px; font-size: 14px; text-decoration: none; cursor: pointer; }
-    #scanner-container { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; position: relative; }
-    #reader { width: 100%; max-width: 420px; border-radius: 12px; overflow: hidden; background: #000; box-shadow: 0 0 0 2px rgba(255,255,255,0.2); }
-    .hint { margin-top: 16px; font-size: 14px; color: #ddd; text-align: center; line-height: 1.5; }
-    #status { margin-top: 10px; font-size: 15px; font-weight: 700; color: #4caf50; min-height: 22px; text-align: center; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 75px; }
+    
+    header {
+      background: var(--card); padding: 14px 16px; font-size: 18px; font-weight: 700;
+      border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 100;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .refresh-btn { background: none; border: none; font-size: 20px; cursor: pointer; color: var(--muted); }
+
+    .container { max-width: 600px; margin: 0 auto; padding: 16px; }
+    .page { display: none; }
+    .page.active { display: block; }
+
+    .form-group { margin-bottom: 16px; background: var(--card); padding: 14px; border-radius: 10px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); position: relative; }
+    label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
+    label .req { color: var(--danger); }
+    input[type="text"], input[type="date"], input[type="number"], select {
+      width: 100%; padding: 11px 12px; font-size: 16px; border: 1px solid var(--border);
+      border-radius: 8px; background: #fff; color: var(--text);
+    }
+    input:focus, select:focus { outline: none; border-color: var(--primary); }
+
+    .toggle-group { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .toggle-btn {
+      padding: 12px; text-align: center; border: 1px solid var(--border); border-radius: 8px;
+      font-size: 16px; font-weight: 600; cursor: pointer; background: #fff; color: var(--text);
+    }
+    .toggle-btn.active-out { background: #fce8e6; border-color: var(--danger); color: var(--danger); }
+    .toggle-btn.active-in { background: #e6f4ea; border-color: var(--success); color: var(--success); }
+
+    .input-with-btn { display: flex; gap: 8px; align-items: stretch; }
+    .search-wrapper { position: relative; flex: 1; }
+    .scan-btn {
+      padding: 0 16px; background: #e8f0fe; border: 1.5px solid #aecbfa; border-radius: 8px;
+      font-size: 22px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .product-info-badge {
+      margin-top: 8px; padding: 8px 10px; background: #e8f0fe; color: #1967d2;
+      border-radius: 6px; font-size: 14px; font-weight: 500; display: none;
+    }
+
+    .search-dropdown {
+      display: none; position: absolute; left: 0; right: 0; top: 100%; margin-top: 4px;
+      background: #fff; border: 1px solid var(--border); border-radius: 8px;
+      box-shadow: 0 6px 16px rgba(0,0,0,0.15); max-height: 240px; overflow-y: auto; z-index: 150;
+    }
+    .search-dropdown-item { padding: 10px 12px; border-bottom: 1px solid #f1f3f4; cursor: pointer; }
+    .search-dropdown-item:hover, .search-dropdown-item:active { background: #e8f0fe; }
+    .search-dropdown-name { font-size: 15px; font-weight: 600; color: var(--text); }
+    .search-dropdown-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    .stepper { display: flex; align-items: center; gap: 8px; }
+    .stepper input { text-align: center; font-size: 18px; font-weight: 700; }
+    .step-btn {
+      width: 48px; height: 46px; border: 1px solid var(--border); background: #f8f9fa;
+      border-radius: 8px; font-size: 22px; font-weight: 700; cursor: pointer; flex-shrink: 0;
+    }
+
+    .submit-btn {
+      width: 100%; padding: 14px; background: var(--primary); color: #fff; border: none;
+      border-radius: 10px; font-size: 17px; font-weight: 700; cursor: pointer; margin-top: 8px;
+      box-shadow: 0 2px 4px rgba(26,115,232,0.3);
+    }
+    .submit-btn:disabled { background: #9aa0a6; box-shadow: none; }
+
+    .search-box { margin-bottom: 12px; }
+    .stock-table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 10px; overflow: hidden; }
+    .stock-table th, .stock-table td { padding: 12px 10px; text-align: left; border-bottom: 1px solid #f1f3f4; font-size: 14px; }
+    .stock-table th { background: #f8f9fa; color: var(--muted); font-weight: 600; }
+    .stock-qty { font-weight: 700; text-align: right !important; }
+    .qty-zero { color: var(--danger); }
+
+    nav {
+      position: fixed; bottom: 0; left: 0; right: 0; background: var(--card);
+      border-top: 1px solid var(--border); display: flex; height: 64px; z-index: 100;
+    }
+    .nav-item {
+      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .nav-item.active { color: var(--primary); }
+    .nav-icon { font-size: 20px; margin-bottom: 3px; }
+
+    /* 即時掃碼彈窗（無跳轉、秒掃 Code 128） */
+    #scanner-modal {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.92); z-index: 250;
+      flex-direction: column; align-items: center; justify-content: center; padding: 16px;
+    }
+    .scanner-card {
+      width: 100%; max-width: 400px; background: #1f1f1f; border-radius: 14px; padding: 16px;
+      text-align: center; color: #fff;
+    }
+    #reader { width: 100%; border-radius: 10px; overflow: hidden; background: #000; }
+    .close-scan {
+      width: 100%; margin-top: 12px; padding: 12px; background: #333; color: #fff;
+      border: none; border-radius: 8px; font-size: 16px; font-weight: 700; cursor: pointer;
+    }
+
+    #loading-overlay {
+      position: fixed; inset: 0; background: rgba(255,255,255,0.9); z-index: 300;
+      display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; color: var(--primary);
+    }
+    .toast {
+      position: fixed; top: 70px; left: 50%; transform: translateX(-50%); background: #323232;
+      color: #fff; padding: 12px 20px; border-radius: 8px; font-size: 14px; z-index: 400;
+      display: none; max-width: 90%; text-align: center;
+    }
+    .mem-hint { font-size: 12px; color: var(--success); margin-top: 6px; display: none; }
   </style>
 </head>
 <body>
 
+<div id="loading-overlay">正在連線五目總倉資料庫...</div>
+<div id="toast" class="toast"></div>
+
 <header>
-  <button class="back-btn" onclick="goBack()">← 返回</button>
-  <span>五目 Code 128 掃碼</span>
-  <span style="width: 56px;"></span>
+  <span id="header-title">出入庫</span>
+  <button class="refresh-btn" onclick="reloadStock()" title="重新整理庫存">↻</button>
 </header>
 
-<div id="scanner-container">
-  <div id="reader"></div>
-  <div class="hint">請將橫式條碼（Code 128）對準鏡頭框線內<br>系統將自動辨識並跳回盤點表單</div>
-  <div id="status">啟動相機中...</div>
+<div class="container">
+  <!-- 分頁 1：出入庫 -->
+  <div id="page-inout" class="page active">
+    <div class="form-group">
+      <label>日期 <span class="req">*</span></label>
+      <input type="date" id="io-date">
+    </div>
+    <div class="form-group">
+      <label>類別 <span class="req">*</span></label>
+      <div class="toggle-group">
+        <div id="btn-out" class="toggle-btn active-out" onclick="setIoType('出庫')">出庫</div>
+        <div id="btn-in" class="toggle-btn" onclick="setIoType('入庫')">入庫</div>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>庫別 <span class="req">*</span></label>
+      <select id="io-warehouse"></select>
+    </div>
+    <div class="form-group">
+      <label>商品代碼 / 名稱關鍵字搜尋 <span class="req">*</span></label>
+      <div class="input-with-btn">
+        <div class="search-wrapper">
+          <input type="text" id="io-product-input" placeholder="輸入代碼、條碼或關鍵字..." autocomplete="off" oninput="onProductSelect('io')" onfocus="onProductSelect('io')">
+          <div id="io-search-dropdown" class="search-dropdown"></div>
+        </div>
+        <button type="button" class="scan-btn" onclick="openScanner('io')">📷</button>
+      </div>
+      <div id="io-product-badge" class="product-info-badge"></div>
+    </div>
+    <div class="form-group">
+      <label>數量 <span class="req">*</span></label>
+      <div class="stepper">
+        <button type="button" class="step-btn" onclick="stepQty('io-qty', -1)">−</button>
+        <input type="number" id="io-qty" value="1" min="0.01" step="any">
+        <button type="button" class="step-btn" onclick="stepQty('io-qty', 1)">＋</button>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>備註</label>
+      <input type="text" id="io-note" placeholder="選填備註...">
+    </div>
+    <div class="form-group">
+      <label>操作人 <span class="req">*</span></label>
+      <input type="text" id="io-operator" list="employee-datalist" placeholder="請選擇或輸入姓名/信箱..." onchange="saveOperatorMemory(this.value)">
+      <div id="io-mem-hint" class="mem-hint">✓ 已記憶此裝置的操作人</div>
+    </div>
+    <button id="io-submit-btn" class="submit-btn" onclick="handleInOutSubmit()">儲存出入庫紀錄</button>
+  </div>
+
+  <!-- 分頁 2：庫存查詢 -->
+  <div id="page-stock" class="page">
+    <div class="search-box">
+      <input type="text" id="stock-search" placeholder="🔍 搜尋商品名稱、代碼或庫別..." oninput="renderStockTable()">
+    </div>
+    <table class="stock-table">
+      <thead>
+        <tr>
+          <th>商品名稱</th>
+          <th>代碼 / 庫別</th>
+          <th class="stock-qty">目前庫存</th>
+        </tr>
+      </thead>
+      <tbody id="stock-tbody"></tbody>
+    </table>
+  </div>
+
+  <!-- 分頁 3：盤點輸入 -->
+  <div id="page-inv" class="page">
+    <div class="form-group">
+      <label>盤點日期 <span class="req">*</span></label>
+      <input type="date" id="inv-date">
+    </div>
+    <div class="form-group">
+      <label>商品代碼 / 名稱關鍵字搜尋 <span class="req">*</span></label>
+      <div class="input-with-btn">
+        <div class="search-wrapper">
+          <input type="text" id="inv-product-input" placeholder="輸入代碼、條碼或關鍵字..." autocomplete="off" oninput="onProductSelect('inv')" onfocus="onProductSelect('inv')">
+          <div id="inv-search-dropdown" class="search-dropdown"></div>
+        </div>
+        <button type="button" class="scan-btn" onclick="openScanner('inv')">📷</button>
+      </div>
+      <div id="inv-product-badge" class="product-info-badge"></div>
+    </div>
+    <div class="form-group">
+      <label>庫別 <span class="req">*</span></label>
+      <select id="inv-warehouse" onchange="updateInvSysStock()"></select>
+    </div>
+    <div class="form-group">
+      <label>實際盤點量 <span class="req">*</span> <span id="inv-sys-hint" style="color:#1a73e8; font-weight:normal;"></span></label>
+      <div class="stepper">
+        <button type="button" class="step-btn" onclick="stepQty('inv-qty', -1)">−</button>
+        <input type="number" id="inv-qty" value="0" min="0" step="any">
+        <button type="button" class="step-btn" onclick="stepQty('inv-qty', 1)">＋</button>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>備註</label>
+      <input type="text" id="inv-note" placeholder="盤點異常說明...">
+    </div>
+    <div class="form-group">
+      <label>盤點人員 <span class="req">*</span></label>
+      <input type="text" id="inv-operator" list="employee-datalist" placeholder="請選擇或輸入姓名/信箱..." onchange="saveOperatorMemory(this.value)">
+      <div id="inv-mem-hint" class="mem-hint">✓ 已記憶此裝置的盤點人員</div>
+    </div>
+    <button id="inv-submit-btn" class="submit-btn" onclick="handleInvSubmit()">儲存盤點資料</button>
+  </div>
 </div>
 
+<datalist id="employee-datalist"></datalist>
+
+<!-- 內嵌即時掃碼視窗（免跳轉、秒掃 Code 128） -->
+<div id="scanner-modal">
+  <div class="scanner-card">
+    <div style="font-weight:700; font-size:16px; margin-bottom:8px;">對準橫式 Code 128 條碼</div>
+    <div id="reader"></div>
+    <button type="button" class="close-scan" onclick="closeScanner()">關閉相機</button>
+  </div>
+</div>
+
+<nav>
+  <div id="nav-inout" class="nav-item active" onclick="switchTab('inout', '出入庫', this)">
+    <div class="nav-icon">📊</div><div>出入庫</div>
+  </div>
+  <div id="nav-stock" class="nav-item" onclick="switchTab('stock', '庫存查詢', this)">
+    <div class="nav-icon">📋</div><div>庫存查詢</div>
+  </div>
+  <div id="nav-inv" class="nav-item" onclick="switchTab('inv', '盤點輸入', this)">
+    <div class="nav-icon">📝</div><div>盤點輸入</div>
+  </div>
+</nav>
+
 <script>
-  // 已寫入你的五目出入庫管理表（總倉）Apps Script 正式 /exec 網址
-  const DEFAULT_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbw_jiS2m-bN5oyaBfyRLHvl7ropUK8JzfOa_LrIzsKix6MaE4Ywxhbam3v1XAyYjtMb/exec';
+  const API_URL = 'https://script.google.com/macros/s/AKfycbw_jiS2m-bN5oyaBfyRLHvl7ropUK8JzfOa_LrIzsKix6MaE4Ywxhbam3v1XAyYjtMb/exec';
+  const OPERATOR_STORAGE_KEY = 'wumu_saved_operator_v1';
 
-  const params = new URLSearchParams(window.location.search);
-  const rawReturn = (params.get('return') || '').trim();
-  const returnUrl = rawReturn.startsWith('https://script.google.com/') ? rawReturn : DEFAULT_WEBAPP_URL;
-  const tab = (params.get('tab') || 'inv').trim();
-
-  let hasScanned = false;
+  let appData = { products: [], warehouses: [], employees: [], stocks: [] };
+  let currentIoType = '出庫';
+  let selectedIoProduct = null;
+  let selectedInvProduct = null;
   let html5QrCode = null;
+  let isScanning = false;
+  let scanTarget = 'inv';
 
-  function goBack() {
-    const sep = returnUrl.includes('?') ? '&' : '?';
-    window.location.href = `${returnUrl}${sep}tab=${encodeURIComponent(tab)}`;
+  window.onload = function() {
+    const today = new Date().toISOString().split('T')[0];
+    document.getElementById('io-date').value = today;
+    document.getElementById('inv-date').value = today;
+
+    document.addEventListener('click', function(e) {
+      if (!e.target.closest('.search-wrapper')) {
+        document.getElementById('io-search-dropdown').style.display = 'none';
+        document.getElementById('inv-search-dropdown').style.display = 'none';
+      }
+    });
+
+    fetch(`${API_URL}?action=init`)
+      .then(r => r.json())
+      .then(initApp)
+      .catch(err => {
+        document.getElementById('loading-overlay').innerText = '連線失敗，請確認網路與 Apps Script 是否已部署新版本';
+      });
+  };
+
+  function initApp(data) {
+    appData = data;
+    const whOptions = (data.warehouses || []).map(w => `<option value="${w}">${w}</option>`).join('');
+    document.getElementById('io-warehouse').innerHTML = whOptions;
+    document.getElementById('inv-warehouse').innerHTML = whOptions;
+
+    const empOptions = (data.employees || []).map(e => `<option value="${e.email}">${e.name}</option>`).join('');
+    document.getElementById('employee-datalist').innerHTML = empOptions;
+
+    const savedOp = localStorage.getItem(OPERATOR_STORAGE_KEY);
+    if (savedOp) {
+      document.getElementById('io-operator').value = savedOp;
+      document.getElementById('inv-operator').value = savedOp;
+      document.getElementById('io-mem-hint').style.display = 'block';
+      document.getElementById('inv-mem-hint').style.display = 'block';
+    }
+
+    renderStockTable();
+    document.getElementById('loading-overlay').style.display = 'none';
   }
 
-  function startScanner() {
-    const statusEl = document.getElementById('status');
-    if (!window.Html5Qrcode) {
-      statusEl.style.color = '#ff5252';
-      statusEl.innerText = '掃碼元件載入失敗，請檢查網路';
+  function saveOperatorMemory(val) {
+    const cleanVal = String(val || '').trim();
+    if (cleanVal) {
+      localStorage.setItem(OPERATOR_STORAGE_KEY, cleanVal);
+      document.getElementById('io-operator').value = cleanVal;
+      document.getElementById('inv-operator').value = cleanVal;
+      document.getElementById('io-mem-hint').style.display = 'block';
+      document.getElementById('inv-mem-hint').style.display = 'block';
+    }
+  }
+
+  function switchTab(tabId, title, el) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById('page-' + tabId).classList.add('active');
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    el.classList.add('active');
+    document.getElementById('header-title').innerText = title;
+  }
+
+  function setIoType(type) {
+    currentIoType = type;
+    document.getElementById('btn-out').className = 'toggle-btn' + (type === '出庫' ? ' active-out' : '');
+    document.getElementById('btn-in').className = 'toggle-btn' + (type === '入庫' ? ' active-in' : '');
+  }
+
+  function stepQty(inputId, delta) {
+    const el = document.getElementById(inputId);
+    el.value = Math.max(0, (parseFloat(el.value) || 0) + delta);
+  }
+
+  function onProductSelect(prefix) {
+    const inputEl = document.getElementById(prefix + '-product-input');
+    const dropdown = document.getElementById(prefix + '-search-dropdown');
+    const badge = document.getElementById(prefix + '-product-badge');
+    const raw = inputEl.value.trim();
+
+    if (!raw) {
+      dropdown.style.display = 'none';
+      badge.style.display = 'none';
+      if (prefix === 'io') selectedIoProduct = null;
+      else selectedInvProduct = null;
       return;
     }
 
-    html5QrCode = new Html5Qrcode("reader", {
-      formatsToSupport: [
-        Html5QrcodeSupportedFormats.CODE_128,
-        Html5QrcodeSupportedFormats.CODE_39,
-        Html5QrcodeSupportedFormats.EAN_13,
-        Html5QrcodeSupportedFormats.QR_CODE
-      ],
-      experimentalFeatures: { useBarCodeDetectorIfSupported: true }
-    });
+    const codePart = raw.split('|')[0].trim().toLowerCase();
+    const rawLower = raw.toLowerCase();
 
-    html5QrCode.start(
-      { facingMode: "environment" },
-      {
-        fps: 15,
-        qrbox: { width: 280, height: 110 },
-        aspectRatio: 1.777778
-      },
-      (decodedText) => {
-        if (hasScanned) return;
-        hasScanned = true;
+    const exactMatch = appData.products.find(p =>
+      p.code.toLowerCase() === codePart ||
+      (p.barcode && p.barcode.toLowerCase() === codePart) ||
+      p.name.toLowerCase() === rawLower
+    );
 
-        const cleanCode = String(decodedText || '').trim();
-        statusEl.style.color = '#4caf50';
-        statusEl.innerText = `✅ 已掃描：${cleanCode}，跳轉中...`;
+    if (exactMatch) {
+      applySelectedProduct(prefix, exactMatch);
+      dropdown.style.display = 'none';
+      return;
+    }
 
-        if (navigator.vibrate) navigator.vibrate(100);
+    badge.style.display = 'none';
+    if (prefix === 'io') selectedIoProduct = null;
+    else selectedInvProduct = null;
 
-        html5QrCode.stop().catch(() => {}).finally(() => {
-          const sep = returnUrl.includes('?') ? '&' : '?';
-          window.location.href = `${returnUrl}${sep}tab=${encodeURIComponent(tab)}&code=${encodeURIComponent(cleanCode)}`;
-        });
-      },
-      () => {}
-    ).then(() => {
-      statusEl.style.color = '#90caf9';
-      statusEl.innerText = '📷 對準條碼自動辨識中...';
-    }).catch(() => {
-      statusEl.style.color = '#ff5252';
-      statusEl.innerText = '⚠️ 無法開啟相機，請確認 Safari 已允許相機權限';
-    });
+    const matches = appData.products.filter(p =>
+      p.name.toLowerCase().includes(rawLower) ||
+      p.code.toLowerCase().includes(rawLower) ||
+      (p.barcode && p.barcode.toLowerCase().includes(rawLower))
+    ).slice(0, 20);
+
+    dropdown.innerHTML = matches.length === 0
+      ? `<div class="search-dropdown-item" style="color:#5f6368;">找不到符合「${raw}」的商品</div>`
+      : matches.map(p => `
+        <div class="search-dropdown-item" onclick="chooseDropdownProduct('${prefix}', '${p.code.replace(/'/g, "\\'")}')">
+          <div class="search-dropdown-name">${p.name}</div>
+          <div class="search-dropdown-meta">${p.code}${p.barcode ? '｜條碼: ' + p.barcode : ''}｜${p.unit} / ${p.spec}</div>
+        </div>
+      `).join('');
+    dropdown.style.display = 'block';
   }
 
-  window.onload = startScanner;
+  function chooseDropdownProduct(prefix, code) {
+    const found = appData.products.find(p => p.code === code);
+    if (found) applySelectedProduct(prefix, found);
+    document.getElementById(prefix + '-search-dropdown').style.display = 'none';
+  }
+
+  function applySelectedProduct(prefix, found) {
+    document.getElementById(prefix + '-product-input').value = `${found.code} | ${found.name}`;
+    const badge = document.getElementById(prefix + '-product-badge');
+    badge.style.display = 'block';
+    badge.innerText = `✓ ${found.name}（單位：${found.unit}｜規格：${found.spec}）`;
+
+    if (prefix === 'io') selectedIoProduct = found;
+    else { selectedInvProduct = found; updateInvSysStock(); }
+  }
+
+  function updateInvSysStock() {
+    const hint = document.getElementById('inv-sys-hint');
+    if (!selectedInvProduct) { hint.innerText = ''; return; }
+    const wh = document.getElementById('inv-warehouse').value;
+    const match = appData.stocks.find(s => s.code === selectedInvProduct.code && (s.warehouse === wh || s.warehouse === '全庫'));
+    const sysQty = match ? match.qty : 0;
+    hint.innerText = `(目前系統庫存: ${sysQty})`;
+    hint.dataset.sysQty = sysQty;
+  }
+
+  function handleInOutSubmit() {
+    if (!selectedIoProduct) { showToast('請先選擇正確的商品代碼或名稱！'); return; }
+    const qty = parseFloat(document.getElementById('io-qty').value);
+    if (!qty || qty <= 0) { showToast('數量必須大於 0！'); return; }
+    const operatorVal = document.getElementById('io-operator').value.trim();
+    if (!operatorVal) { showToast('請先填寫或選擇「操作人」！'); return; }
+    saveOperatorMemory(operatorVal);
+
+    const btn = document.getElementById('io-submit-btn');
+    btn.disabled = true; btn.innerText = '寫入中...';
+
+    const payload = {
+      date: document.getElementById('io-date').value,
+      type: currentIoType,
+      warehouse: document.getElementById('io-warehouse').value,
+      code: selectedIoProduct.code,
+      name: selectedIoProduct.name,
+      unit: selectedIoProduct.unit,
+      spec: selectedIoProduct.spec,
+      qty: qty,
+      note: document.getElementById('io-note').value,
+      operator: operatorVal
+    };
+
+    fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'submitInOut', payload: payload })
+    })
+      .then(r => r.json())
+      .then(res => {
+        showToast(res.message || '儲存完成');
+        document.getElementById('io-product-input').value = '';
+        document.getElementById('io-product-badge').style.display = 'none';
+        document.getElementById('io-qty').value = 1;
+        document.getElementById('io-note').value = '';
+        selectedIoProduct = null;
+        btn.disabled = false; btn.innerText = '儲存出入庫紀錄';
+        reloadStock(true);
+      })
+      .catch(err => {
+        showToast('送出失敗：' + err.message);
+        btn.disabled = false; btn.innerText = '儲存出入庫紀錄';
+      });
+  }
+
+  function handleInvSubmit() {
+    if (!selectedInvProduct) { showToast('請先選擇正確的商品代碼或名稱！'); return; }
+    const operatorVal = document.getElementById('inv-operator').value.trim();
+    if (!operatorVal) { showToast('請先填寫或選擇「盤點人員」！'); return; }
+    saveOperatorMemory(operatorVal);
+
+    const btn = document.getElementById('inv-submit-btn');
+    btn.disabled = true; btn.innerText = '儲存中...';
+
+    const hint = document.getElementById('inv-sys-hint');
+    const payload = {
+      date: document.getElementById('inv-date').value,
+      code: selectedInvProduct.code,
+      name: selectedInvProduct.name,
+      unit: selectedInvProduct.unit,
+      spec: selectedInvProduct.spec,
+      warehouse: document.getElementById('inv-warehouse').value,
+      sysQty: hint.dataset.sysQty || 0,
+      actualQty: document.getElementById('inv-qty').value,
+      note: document.getElementById('inv-note').value,
+      operator: operatorVal
+    };
+
+    fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'submitInventory', payload: payload })
+    })
+      .then(r => r.json())
+      .then(res => {
+        showToast(res.message || '盤點已儲存');
+        document.getElementById('inv-product-input').value = '';
+        document.getElementById('inv-product-badge').style.display = 'none';
+        document.getElementById('inv-qty').value = 0;
+        document.getElementById('inv-note').value = '';
+        hint.innerText = '';
+        selectedInvProduct = null;
+        btn.disabled = false; btn.innerText = '儲存盤點資料';
+      })
+      .catch(err => {
+        showToast('送出失敗：' + err.message);
+        btn.disabled = false; btn.innerText = '儲存盤點資料';
+      });
+  }
+
+  function renderStockTable() {
+    const kw = document.getElementById('stock-search').value.toLowerCase().trim();
+    const tbody = document.getElementById('stock-tbody');
+    const filtered = (appData.stocks || []).filter(s =>
+      s.name.toLowerCase().includes(kw) ||
+      s.code.toLowerCase().includes(kw) ||
+      s.warehouse.toLowerCase().includes(kw)
+    );
+    tbody.innerHTML = filtered.slice(0, 150).map(s => `
+      <tr>
+        <td><strong>${s.name}</strong></td>
+        <td style="color:#5f6368; font-size:12px;">${s.code}<br>${s.warehouse}</td>
+        <td class="stock-qty ${s.qty <= 0 ? 'qty-zero' : ''}">${s.qty}</td>
+      </tr>
+    `).join('');
+  }
+
+  function reloadStock(silent = false) {
+    if (!silent) showToast('更新最新庫存中...');
+    fetch(`${API_URL}?action=stock`)
+      .then(r => r.json())
+      .then(res => {
+        if (res && res.stocks) {
+          appData.stocks = res.stocks;
+          renderStockTable();
+          if (!silent) showToast('庫存已更新！');
+        }
+      });
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.innerText = msg; t.style.display = 'block';
+    setTimeout(() => { t.style.display = 'none'; }, 3500);
+  }
+
+  // ==================== 內嵌 Code 128 即時掃碼（零跳轉） ====================
+  function openScanner(prefix) {
+    scanTarget = prefix;
+    document.getElementById('scanner-modal').style.display = 'flex';
+    if (!html5QrCode) {
+      html5QrCode = new Html5Qrcode("reader", {
+        formatsToSupport: [
+          Html5QrcodeSupportedFormats.CODE_128,
+          Html5QrcodeSupportedFormats.CODE_39,
+          Html5QrcodeSupportedFormats.EAN_13,
+          Html5QrcodeSupportedFormats.QR_CODE
+        ],
+        experimentalFeatures: { useBarCodeDetectorIfSupported: true }
+      });
+    }
+    html5QrCode.start(
+      { facingMode: "environment" },
+      { fps: 15, qrbox: { width: 280, height: 110 }, aspectRatio: 1.777778 },
+      (decodedText) => {
+        const cleanCode = String(decodedText || '').trim();
+        if (navigator.vibrate) navigator.vibrate(100);
+        closeScanner();
+        document.getElementById(scanTarget + '-product-input').value = cleanCode;
+        onProductSelect(scanTarget);
+        showToast('✅ 掃描成功：' + cleanCode);
+      },
+      () => {}
+    ).then(() => { isScanning = true; })
+     .catch(() => {
+       closeScanner();
+       showToast('⚠️ 無法開啟相機，請確認 Safari 已允許相機權限');
+     });
+  }
+
+  function closeScanner() {
+    document.getElementById('scanner-modal').style.display = 'none';
+    if (html5QrCode && isScanning) {
+      html5QrCode.stop().then(() => { isScanning = false; html5QrCode.clear(); }).catch(() => { isScanning = false; });
+    }
+  }
 </script>
 </body>
 </html>
